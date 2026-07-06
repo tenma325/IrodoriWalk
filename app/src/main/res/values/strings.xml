@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">彩り歩き</string>
+    <string name="tracking_channel_name">歩みの記録</string>
+    <string name="tracking_notification_title">彩り歩き — 記録中</string>
+    <string name="tracking_notification_text">あなたの歩みが世界に彩りを加えています</string>
+    <string name="permission_rationale">歩いた道に色をつけるには位置情報が必要です。位置情報はこの端末の中にだけ保存されます。</string>
+    <string name="grant_permission">位置情報を許可する</string>
+    <string name="start_recording">記録を開始</string>
+    <string name="stop_recording">記録を停止</string>
+    <string name="theme_classic">クラシック</string>
+    <string name="theme_pastel">水彩パステル</string>
+</resources>
