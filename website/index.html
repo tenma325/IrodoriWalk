@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>彩り歩き — あなたの歩みで世界に彩りを</title>
+<meta name="description" content="世界は白黒のマップから始まる。あなたが歩いた道だけが彩られていく Android アプリ「彩り歩き」。">
+<meta property="og:title" content="彩り歩き — あなたの歩みで世界に彩りを">
+<meta property="og:description" content="歩いた道に色がついていく。散歩を「世界を塗る」体験に変える Android アプリ。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+:root{
+  /* 和紙とスミ */
+  --washi:#fdf8f0; --washi-2:#f4ecdd; --sumi:#1f1b16; --sumi-2:#4a423a;
+  --muted:#8a7e70; --line:#e7dfce;
+  /* 彩り */
+  --iro-momo:#ff6f91; --iro-daidai:#ffb347; --iro-yamabuki:#f2c94c;
+  --iro-wakaba:#3cc6a6; --iro-sora:#4f9df7; --iro-fuji:#a06ce4;
+  --wash-white:rgba(253,248,240,.82);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--washi);color:var(--sumi);font-family:'Zen Kaku Gothic New',sans-serif;overflow-x:hidden}
+
+/* ---------- HERO ---------- */
+.hero{position:relative;height:100vh;height:100dvh;overflow:hidden;background:var(--washi-2)}
+#map,#fallback{position:absolute;inset:0}
+#fallback{display:none}
+.hero.is-fallback #fallback{display:block}
+.hero.is-fallback #map{display:none}
+.maplibregl-ctrl-bottom-right,.maplibregl-ctrl-bottom-left{display:none}
+.map-credit{position:absolute;right:8px;bottom:6px;z-index:5;font-size:10px;color:var(--sumi-2);
+  background:rgba(253,248,240,.7);padding:2px 8px;border-radius:99px;pointer-events:none}
+.brand{position:absolute;left:20px;top:18px;z-index:6;display:flex;align-items:center;gap:10px}
+.brand b{font-family:'Dela Gothic One';font-weight:400;font-size:18px;letter-spacing:.06em}
+.brand i{display:block;width:44px;height:5px;border-radius:99px;
+  background:linear-gradient(90deg,var(--iro-momo),var(--iro-daidai),var(--iro-yamabuki),var(--iro-wakaba),var(--iro-sora),var(--iro-fuji))}
+.skip{position:absolute;right:18px;top:18px;z-index:6;border:1px solid var(--line);background:rgba(253,248,240,.85);
+  color:var(--sumi-2);font-family:inherit;font-size:12px;letter-spacing:.12em;padding:8px 16px;border-radius:99px;cursor:pointer}
+.skip:hover{color:var(--sumi)}
+.hint{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:6;font-size:12px;
+  letter-spacing:.3em;color:var(--sumi-2);opacity:0;transition:opacity 1s}
+.hint.on{opacity:.9;animation:bob 2.4s ease-in-out infinite alternate}
+@keyframes bob{from{transform:translate(-50%,0)}to{transform:translate(-50%,7px)}}
+
+/* 色のにじみ(GeoJSON 失敗時の代替ブルーム) */
+.bloom{position:absolute;border-radius:50%;filter:blur(46px);mix-blend-mode:multiply;
+  opacity:0;transform:scale(.25);transition:opacity 1.4s ease,transform 2.2s cubic-bezier(.2,.7,.2,1);pointer-events:none}
+.bloom.on{opacity:.5;transform:scale(1)}
+
+/* ---------- タイポグラフィ ---------- */
+.typo{position:absolute;inset:0;z-index:7;display:flex;align-items:center;justify-content:center;
+  pointer-events:none;opacity:0;transition:opacity .6s}
+.typo.on{opacity:1}
+.typo-wash{position:absolute;width:min(140vw,1200px);aspect-ratio:16/9;border-radius:50%;
+  background:radial-gradient(closest-side,var(--wash-white) 30%,rgba(253,248,240,0) 72%)}
+.typo h1{position:relative;text-align:center;font-family:'Dela Gothic One';font-weight:400;
+  font-size:clamp(2.3rem,9.5vw,7rem);line-height:1.28;letter-spacing:.02em;color:var(--sumi)}
+.typo .ln{display:block;white-space:nowrap}
+.ch{display:inline-block;opacity:0;
+  transform:translateY(var(--dy,0)) rotate(var(--rot,0deg)) scale(.86);
+  clip-path:inset(-14% 104% -14% -14%);
+  transition:clip-path .3s cubic-bezier(.25,.8,.3,1),opacity .16s linear,
+             transform .34s cubic-bezier(.2,1.35,.3,1),color .35s ease;
+  text-shadow:0 2px 26px rgba(253,248,240,.9),0 0 3px rgba(253,248,240,.7)}
+.ch.write{opacity:1;clip-path:inset(-14% -14% -14% -14%);
+  transform:translateY(var(--dy,0)) rotate(var(--rot,0deg)) scale(1)}
+.ch.inked{transform:translateY(var(--dy,0)) rotate(calc(var(--rot,0deg)*2.2)) scale(1.06)}
+.no-anim .ch,.no-anim .splat,.no-anim .bloom{transition:none!important}
+
+/* インク飛沫 */
+.splat{position:absolute;z-index:6;pointer-events:none;opacity:0;
+  transform:scale(0) rotate(var(--r,0deg));
+  transition:transform .55s cubic-bezier(.18,1.6,.28,1),opacity .25s linear}
+.splat.on{opacity:var(--o,.9);transform:scale(1) rotate(var(--r,0deg))}
+.splat svg{display:block;width:100%;height:100%;overflow:visible}
+
+.replay{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);z-index:8;
+  border:none;background:var(--sumi);color:var(--washi);font-family:inherit;font-weight:700;
+  font-size:13px;letter-spacing:.22em;padding:12px 28px;border-radius:99px;cursor:pointer;
+  opacity:0;pointer-events:none;transition:opacity .8s}
+.replay.on{opacity:1;pointer-events:auto}
+.replay:hover{background:var(--sumi-2)}
+
+/* ---------- プレイ画面デモ ---------- */
+.demo-wrap{margin-top:56px;display:flex;flex-direction:column;align-items:center}
+.phone{width:min(320px,80vw);aspect-ratio:9/19;background:#1c1917;border-radius:46px;padding:10px;
+  box-shadow:0 30px 70px -30px rgba(31,27,22,.5);position:relative}
+.ph-notch{position:absolute;top:20px;left:50%;transform:translateX(-50%);width:12px;height:12px;
+  background:#000;border-radius:50%;z-index:5}
+.ph-screen{position:relative;width:100%;height:100%;border-radius:36px;overflow:hidden;background:#f2f2f2}
+#demoMap,#demoCanvas{position:absolute;inset:0;width:100%;height:100%}
+#demoCanvas{display:none}
+.ph-screen.canvas-mode #demoCanvas{display:block}
+.ph-screen.canvas-mode #demoMap{display:none}
+.chips{position:absolute;top:42px;left:0;right:0;display:flex;justify-content:center;gap:8px;z-index:4}
+.chip{border:1px solid var(--line);background:rgba(253,248,240,.92);color:var(--sumi-2);
+  font-family:inherit;font-size:11px;padding:6px 13px;border-radius:99px;cursor:pointer}
+.chip.on{background:var(--sumi);color:var(--washi);border-color:var(--sumi)}
+.fab{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);z-index:4;border:none;
+  background:var(--sumi);color:var(--washi);font-family:inherit;font-weight:700;font-size:12.5px;
+  letter-spacing:.14em;padding:13px 24px;border-radius:18px;cursor:pointer;white-space:nowrap;
+  box-shadow:0 8px 22px -8px rgba(31,27,22,.55);transition:background .3s}
+.fab.rec{background:var(--iro-momo)}
+.reset{position:absolute;right:13px;bottom:22px;z-index:4;width:38px;height:38px;border-radius:50%;
+  border:1px solid var(--line);background:rgba(253,248,240,.92);color:var(--sumi-2);
+  font-size:16px;cursor:pointer;line-height:1}
+.prog{position:absolute;left:14px;right:14px;bottom:72px;z-index:4;
+  background:rgba(253,248,240,.93);border:1px solid var(--line);border-radius:14px;
+  padding:9px 12px 7px}
+.prog-row{display:flex;justify-content:space-between;align-items:baseline;
+  font-size:10.5px;color:var(--sumi-2);margin-bottom:4px}
+.prog-row b{font-weight:700;font-size:13px;color:var(--sumi);
+  font-variant-numeric:tabular-nums}
+.prog input{display:block;width:100%;accent-color:var(--iro-momo);
+  height:16px;cursor:pointer;margin:0}
+.demo-cap{margin-top:18px;font-size:12px;color:var(--muted)}
+
+/* ---------- 下層セクション ---------- */
+section{max-width:1060px;margin:0 auto;padding:110px 28px}
+.kicker{font-size:12px;letter-spacing:.4em;color:var(--muted);margin-bottom:18px}
+h2{font-family:'Dela Gothic One';font-weight:400;font-size:clamp(1.5rem,4vw,2.4rem);line-height:1.5;margin-bottom:22px}
+.lead{max-width:34em;line-height:2.1;color:var(--sumi-2)}
+.features{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:22px;margin-top:56px}
+.card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:30px 26px}
+.card .ico{width:46px;height:46px;margin-bottom:18px}
+.card h3{font-size:16px;font-weight:700;margin-bottom:10px}
+.card p{font-size:13.5px;line-height:1.95;color:var(--sumi-2)}
+.themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:22px;margin-top:48px}
+.theme{border:1px solid var(--line);border-radius:20px;overflow:hidden;background:#fff}
+.theme .demo{height:150px;position:relative}
+.demo-classic{background:
+  repeating-linear-gradient(90deg,#e9e9e9 0 1px,transparent 1px 34px),
+  repeating-linear-gradient(0deg,#e9e9e9 0 1px,transparent 1px 34px),#f2f2f2}
+.demo-pastel{background:
+  repeating-linear-gradient(90deg,#f3e0ec 0 1px,transparent 1px 34px),
+  repeating-linear-gradient(0deg,#f3e0ec 0 1px,transparent 1px 34px),#fdf8f0}
+.demo i{position:absolute;left:-4%;right:-4%;height:9px;border-radius:99px;
+  background:linear-gradient(90deg,var(--iro-momo),var(--iro-daidai),var(--iro-yamabuki),var(--iro-wakaba),var(--iro-sora),var(--iro-fuji))}
+.demo-classic i{top:52%;transform:rotate(-7deg)}
+.demo-pastel i{top:48%;transform:rotate(5deg);opacity:.45;height:22px;filter:blur(2px)}
+.demo-pastel i+i{opacity:.85;height:8px;filter:none}
+.theme .meta{padding:20px 24px}
+.theme .meta h3{font-size:15px;font-weight:700;margin-bottom:6px}
+.theme .meta p{font-size:13px;color:var(--sumi-2);line-height:1.9}
+footer{border-top:1px solid var(--line);padding:44px 28px 60px;text-align:center;
+  font-size:12px;color:var(--muted);line-height:2.1}
+.reveal{opacity:0;transform:translateY(26px);transition:opacity .8s ease,transform .8s cubic-bezier(.2,.7,.2,1)}
+.reveal.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){
+  .reveal{transition:none;opacity:1;transform:none}
+  .hint.on{animation:none}
+}
+</style>
+</head>
+<body>
+
+<div class="hero" id="hero">
+  <div id="map"></div>
+  <canvas id="fallback"></canvas>
+
+  <div class="brand"><b>彩り歩き</b><i></i></div>
+  <button class="skip" id="skip">スキップ</button>
+  <div class="map-credit">© OpenStreetMap contributors · OpenFreeMap</div>
+
+  <div class="typo" id="typo">
+    <div class="typo-wash"></div>
+    <h1 id="typoText" aria-label="あなたの歩みで世界に彩りを"></h1>
+  </div>
+
+  <button class="replay" id="replay">もう一度みる</button>
+  <a class="hint" id="hint" href="#about">▼ アプリについて</a>
+</div>
+
+<section id="about">
+  <p class="kicker reveal">CONCEPT</p>
+  <h2 class="reveal">世界は、白黒のマップから<br>始まります。</h2>
+  <p class="lead reveal">あなたが歩いた道だけが、少しずつ彩られていく。「彩り歩き」は、毎日の散歩を「世界を塗る」体験に変える Android アプリです。位置情報はあなたの端末の中にだけ保存され、どこにも送信されません。</p>
+
+  <div class="features">
+    <div class="card reveal">
+      <svg class="ico" viewBox="0 0 46 46" fill="none" stroke="var(--sumi)" stroke-width="2" stroke-linecap="round">
+        <path d="M14 38c-3-6 0-10 3-13m6-6c3-3 8-5 12-3" />
+        <ellipse cx="16" cy="12" rx="5" ry="7" transform="rotate(-14 16 12)"/>
+        <ellipse cx="31" cy="33" rx="5" ry="7" transform="rotate(-14 31 33)"/>
+      </svg>
+      <h3>白黒から始まる世界</h3>
+      <p>起動すると、そこはモノクロの街。まだ何も塗られていない地図が、あなたの一歩を待っています。</p>
+    </div>
+    <div class="card reveal">
+      <svg class="ico" viewBox="0 0 46 46" fill="none" stroke="var(--sumi)" stroke-width="2" stroke-linecap="round">
+        <path d="M6 36c8 2 10-8 17-8s8 8 17 4" />
+        <path d="M6 26c8 2 10-8 17-8s8 8 17 4" opacity=".45"/>
+        <path d="M6 16c8 2 10-8 17-8s8 8 17 4" opacity=".2"/>
+      </svg>
+      <h3>歩くほど進む色相</h3>
+      <p>2km 歩くと虹がひとまわり。歩いた累積距離で軌跡の色が移ろい、街があなただけの虹に染まります。</p>
+    </div>
+    <div class="card reveal">
+      <svg class="ico" viewBox="0 0 46 46" fill="none" stroke="var(--sumi)" stroke-width="2" stroke-linecap="round">
+        <path d="M33 6 22 17c-2 2-3 5-3 8l-1 5 5-1c3 0 6-1 8-3L42 15z"/>
+        <path d="M18 30c-5 1-7 4-8 9 5-1 8-3 9-8"/>
+      </svg>
+      <h3>水彩パステルの筆致</h3>
+      <p>設定で「水彩パステル」を選ぶと、地図は淡い絵本の世界に。にじむ二重ストロークで、道が絵の具になります。</p>
+    </div>
+  </div>
+</section>
+
+<section id="demo">
+  <p class="kicker reveal">PLAY DEMO</p>
+  <h2 class="reveal">さわってみる。</h2>
+  <p class="lead reveal">実際のプレイ画面を再現したデモです。「記録を開始」を押すと、デモの中のあなたが東京の街を自動でおさんぽして、通った道に彩りが宿ります。上のチップでテーマ切替もそのまま試せます。</p>
+  <div class="demo-wrap reveal">
+    <div class="phone">
+      <i class="ph-notch"></i>
+      <div class="ph-screen" id="demoScreen">
+        <div id="demoMap"></div>
+        <canvas id="demoCanvas"></canvas>
+        <div class="chips">
+          <button class="chip on" data-theme="classic">クラシック</button>
+          <button class="chip" data-theme="pastel">水彩パステル</button>
+        </div>
+        <div class="prog">
+          <div class="prog-row"><span>日本全土の彩り</span><b id="progPct">0.0%</b></div>
+          <input type="range" id="progRange" min="0" max="100" step="0.1" value="0" aria-label="彩り進捗">
+        </div>
+        <button class="fab" id="demoFab">記録を開始</button>
+        <button class="reset" id="demoReset" title="彩りをリセット">↺</button>
+      </div>
+    </div>
+    <p class="demo-cap">※ デモのおさんぽは自動です。スライダーで進捗を先送り/巻き戻しできます。ほんものは、あなたの足で。</p>
+  </div>
+</section>
+
+<section id="themes">
+  <p class="kicker reveal">THEMES</p>
+  <h2 class="reveal">ふたつの彩りかた。</h2>
+  <div class="themes">
+    <div class="theme reveal">
+      <div class="demo demo-classic"><i></i></div>
+      <div class="meta"><h3>クラシック</h3><p>白黒の世界に、鮮やかな一筆。コントラストで「塗った実感」を最大に。</p></div>
+    </div>
+    <div class="theme reveal">
+      <div class="demo demo-pastel"><i></i><i></i></div>
+      <div class="meta"><h3>水彩パステル</h3><p>クリーム色の紙に、にじむ水彩。ふんわりと世界を彩りたい日に。</p></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <b style="font-family:'Dela Gothic One';font-weight:400;color:var(--sumi)">彩り歩き</b><br>
+  Android アプリ(開発中)/ © 2026 IrodoriWalk<br>
+  地図データ © OpenStreetMap contributors · ベクタータイル <a href="https://openfreemap.org/" style="color:inherit">OpenFreeMap</a> · 地図描画 MapLibre GL JS
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"
+        onerror="window.__mlFailed=true"></script>
+<script>
+(function(){
+'use strict';
+/* ============ 定数 ============ */
+var TOKYO=[139.767125,35.681236];
+var JAPAN={center:[137.2,38.4],zoom:5.05};
+var PREF_ZOOM=6.2;                      // ここまでピンチアウトしたら各県が彩られる
+var PALETTE=['#ff6f91','#ffb347','#f2c94c','#3cc6a6','#4f9df7','#a06ce4'];
+var LINE1='あなたの歩みで', LINE2='世界に彩りを';
+var GEO_URL='https://raw.githubusercontent.com/dataofjapan/land/master/japan.geojson';
+var REDUCED=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+var hero=document.getElementById('hero');
+var typoEl=document.getElementById('typo');
+var typoText=document.getElementById('typoText');
+var hint=document.getElementById('hint');
+var replay=document.getElementById('replay');
+var skip=document.getElementById('skip');
+var phase=0;               // 0:脈+ズームアウト 1:県の彩色 2:筆書き 3:飛沫 4:完
+var map=null, veinTimer=null, chars=[], heroFellBack=false;
+var ORIGIN=TOKYO.slice();  // 脈の起点 = 現在地(取得できなければ東京)
+var locPromise=new Promise(function(res){
+  if(!navigator.geolocation){ res(null); return; }
+  var done=false;
+  var to=setTimeout(function(){ if(!done){done=true;res(null);} },3000);
+  navigator.geolocation.getCurrentPosition(
+    function(p){ if(!done){done=true;clearTimeout(to);res([p.coords.longitude,p.coords.latitude]);} },
+    function(){ if(!done){done=true;clearTimeout(to);res(null);} },
+    {enableHighAccuracy:false,timeout:2500,maximumAge:600000});
+});
+
+function hueColor(i){return 'hsl('+((i*31)%360)+',78%,60%)';}
+function pastel(i){return 'hsl('+((i*47+20)%360)+',70%,72%)';}
+function rand(a,b){return a+Math.random()*(b-a);}
+
+/* ============ タイポ組版 ============ */
+(function buildTypo(){
+  [LINE1,LINE2].forEach(function(line){
+    var ln=document.createElement('span'); ln.className='ln';
+    for(var i=0;i<line.length;i++){
+      var ch=document.createElement('span'); ch.className='ch'; ch.textContent=line[i];
+      ch.style.setProperty('--rot',rand(-5,5).toFixed(1)+'deg');
+      ch.style.setProperty('--dy',rand(-0.06,0.06).toFixed(3)+'em');
+      ln.appendChild(ch); chars.push(ch);
+    }
+    typoText.appendChild(ln);
+  });
+})();
+
+/* ============ 起動 ============ */
+var geoPromise=fetch(GEO_URL).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;});
+if(window.maplibregl && !window.__mlFailed){ initMap(); } else { initFallback(); }
+
+/* ============ 本物の地図(MapLibre + OpenFreeMap) ============ */
+function mapStyle(c){
+  return {version:8,
+    glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+    sources:{openmaptiles:{type:'vector',url:'https://tiles.openfreemap.org/planet'}},
+    layers:[
+      {id:'bg',type:'background',paint:{'background-color':c.bg}},
+      {id:'land',type:'fill',source:'openmaptiles','source-layer':'landcover',
+        filter:['in','class','grass','wood','wetland','farmland'],paint:{'fill-color':c.land}},
+      {id:'park',type:'fill',source:'openmaptiles','source-layer':'park',paint:{'fill-color':c.park}},
+      {id:'water',type:'fill',source:'openmaptiles','source-layer':'water',paint:{'fill-color':c.water}},
+      {id:'blg',type:'fill',source:'openmaptiles','source-layer':'building',minzoom:13,paint:{'fill-color':c.blg}},
+      {id:'rd-c',type:'line',source:'openmaptiles','source-layer':'transportation',
+        filter:['all',['==','$type','LineString'],['!in','class','rail','transit','ferry','pier']],
+        layout:{'line-cap':'round','line-join':'round'},
+        paint:{'line-color':c.rdc,'line-width':['interpolate',['exponential',1.4],['zoom'],6,.6,12,2,16,8]}},
+      {id:'rd',type:'line',source:'openmaptiles','source-layer':'transportation',
+        filter:['all',['==','$type','LineString'],['!in','class','rail','transit','ferry','pier']],
+        layout:{'line-cap':'round','line-join':'round'},
+        paint:{'line-color':c.rd,'line-width':['interpolate',['exponential',1.4],['zoom'],6,.4,12,1.4,16,6]}},
+      {id:'plc',type:'symbol',source:'openmaptiles','source-layer':'place',
+        filter:['in','class','city','town'],
+        layout:{'text-field':['coalesce',['get','name:ja'],['get','name']],
+          'text-font':['Noto Sans Regular'],
+          'text-size':['interpolate',['linear'],['zoom'],4,11,10,14]},
+        paint:{'text-color':c.txt,'text-halo-color':'#ffffff','text-halo-width':1.2}}
+    ]};
+}
+function grayStyle(){
+  return mapStyle({bg:'#f2f2f2',land:'#e9e9e9',park:'#e9e9e9',water:'#d8d8d8',
+    blg:'#e2e2e2',rdc:'#d4d4d4',rd:'#ffffff',txt:'#8a8a8a'});
+}
+function pastelStyle(){
+  return mapStyle({bg:'#fdf8f0',land:'#e3f2d9',park:'#ddf2d5',water:'#cfeaf8',
+    blg:'#f6e9e3',rdc:'#f3e0ec',rd:'#ffffff',txt:'#a89fb8'});
+}
+
+function initMap(){
+  try{
+    map=new maplibregl.Map({container:'map',style:grayStyle(),
+      center:REDUCED?JAPAN.center:TOKYO,zoom:REDUCED?JAPAN.zoom:13.4,
+      attributionControl:false,interactive:true});
+  }catch(e){ initFallback(); return; }
+  map.dragRotate.disable(); map.touchZoomRotate.disableRotation(); map.keyboard.disable();
+
+  var loaded=false;
+  var watchdog=setTimeout(function(){ if(!loaded){ try{map.remove();}catch(e){} initFallback(); } },9000);
+  map.on('load',function(){
+    loaded=true; clearTimeout(watchdog);
+    if(REDUCED){ enterPrefPhase(true); return; }
+    locPromise.then(function(loc){
+      if(loc){ ORIGIN=loc; map.jumpTo({center:loc,zoom:13.4}); }
+      startVeins();
+      map.easeTo({center:JAPAN.center,zoom:JAPAN.zoom,duration:4800,easing:function(t){return t;}});
+      setTimeout(function(){ if(phase===0) enterPrefPhase(false); },6000);  // 最大5秒+保険1秒
+    });
+  });
+  map.on('zoom',function(){ if(phase===0 && map.getZoom()<=PREF_ZOOM) enterPrefPhase(false); });
+  map.on('error',function(){ /* タイル欠けは無視して進行 */ });
+}
+
+/* --- 東京から広がる脈 --- */
+var veins=[],veinCount=0;
+function newVein(lng,lat,angle){
+  if(veins.length>=48) return;
+  veins.push({c:[[lng,lat]],a:angle,col:hueColor(veinCount++)});
+}
+function startVeins(){
+  for(var i=0;i<10;i++) newVein(ORIGIN[0],ORIGIN[1],i*(Math.PI*2/10)+rand(-.3,.3));
+  map.addSource('veins',{type:'geojson',data:veinFC()});
+  map.addLayer({id:'v-glow',type:'line',source:'veins',
+    layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':['get','c'],'line-width':9,'line-opacity':.26,'line-blur':4}});
+  map.addLayer({id:'v-core',type:'line',source:'veins',
+    layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':['get','c'],'line-width':3,'line-opacity':.95}});
+  veinTimer=setInterval(function(){
+    if(phase>0){ clearInterval(veinTimer); return; }
+    var z=Math.max(map.getZoom(),4.5);
+    var step=0.00048*Math.pow(2,13.4-z);
+    veins.forEach(function(v){
+      if(v.c.length>380) return;
+      v.a+=rand(-.5,.5);
+      var p=v.c[v.c.length-1];
+      var lat=p[1]+Math.sin(v.a)*step;
+      var lng=p[0]+Math.cos(v.a)*step/Math.cos(lat*Math.PI/180);
+      v.c.push([lng,lat]);
+      if(Math.random()<.05) newVein(lng,lat,v.a+(Math.random()<.5?1:-1)*rand(1,1.8));
+    });
+    map.getSource('veins').setData(veinFC());
+  },33);
+}
+function veinFC(){
+  return {type:'FeatureCollection',features:veins.filter(function(v){return v.c.length>1;})
+    .map(function(v){return {type:'Feature',properties:{c:v.col},
+      geometry:{type:'LineString',coordinates:v.c}};})};
+}
+
+/* --- 各県の彩色 --- */
+function enterPrefPhase(instant){
+  if(phase>0) return; phase=1;
+  if(map && map.getZoom()>JAPAN.zoom+.6)
+    map.easeTo({center:JAPAN.center,zoom:JAPAN.zoom,duration:instant?0:1200});
+  geoPromise.then(function(gj){
+    if(gj && map){
+      var fs=gj.features.slice();
+      for(var i=fs.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=fs[i];fs[i]=fs[j];fs[j]=t;}
+      fs.forEach(function(f,i){f.properties=f.properties||{};f.properties.fill=pastel(i);});
+      var data={type:'FeatureCollection',features:[]};
+      map.addSource('pref',{type:'geojson',data:data});
+      var before=map.getLayer('v-glow')?'v-glow':undefined;
+      map.addLayer({id:'pref-fill',type:'fill',source:'pref',
+        paint:{'fill-color':['get','fill'],'fill-opacity':.55}},before);
+      map.addLayer({id:'pref-line',type:'line',source:'pref',
+        paint:{'line-color':'#ffffff','line-width':1,'line-opacity':.8}},before);
+      if(instant){ data.features=fs; map.getSource('pref').setData(data); }
+      else{
+        var k=0,t=setInterval(function(){
+          data.features=fs.slice(0,k+=4);
+          map.getSource('pref').setData(data);
+          if(k>=fs.length) clearInterval(t);
+        },40);
+      }
+    } else {
+      makeBlooms(instant);  // GeoJSON が取れない時は色のにじみで代替
+    }
+    setTimeout(function(){ startWriting(instant); }, instant?100:900);
+  });
+}
+function makeBlooms(instant){
+  var w=hero.clientWidth,h=hero.clientHeight;
+  for(var i=0;i<14;i++){
+    var b=document.createElement('span'); b.className='bloom';
+    var s=rand(140,420);
+    b.style.cssText='width:'+s+'px;height:'+s+'px;left:'+rand(-.1,.95)*w+'px;top:'+rand(-.1,.95)*h+'px;background:'+pastel(i);
+    hero.appendChild(b);
+    (function(b,d){setTimeout(function(){b.classList.add('on');},instant?0:d);})(b,i*130);
+  }
+}
+
+/* --- 筆書きタイポ --- */
+function startWriting(instant){
+  if(phase>1) return; phase=2;
+  typoEl.classList.add('on');
+  if(instant){
+    typoEl.classList.add('no-anim');
+    chars.forEach(function(c){c.classList.add('write');});
+    splatter(true); return;
+  }
+  var i=0,t=setInterval(function(){
+    chars[i++].classList.add('write');
+    if(i>=chars.length){ clearInterval(t); setTimeout(function(){splatter(false);},480); }
+  },135);
+}
+
+/* --- インクの飛沫 --- */
+function blobPath(){
+  var n=8,pts=[];
+  for(var i=0;i<n;i++){var a=i/n*Math.PI*2,r=rand(26,48);
+    pts.push([Math.cos(a)*r,Math.sin(a)*r]);}
+  var mids=pts.map(function(p,i){var q=pts[(i+1)%n];return [(p[0]+q[0])/2,(p[1]+q[1])/2];});
+  var d='M'+mids[n-1][0].toFixed(1)+','+mids[n-1][1].toFixed(1);
+  for(var j=0;j<n;j++){
+    d+='Q'+pts[j][0].toFixed(1)+','+pts[j][1].toFixed(1)+' '
+        +mids[j][0].toFixed(1)+','+mids[j][1].toFixed(1);
+  }
+  return d+'Z';
+}
+function oneSplat(x,y,size,color,delay,instant){
+  var s=document.createElement('span'); s.className='splat';
+  s.style.cssText='left:'+(x-size/2)+'px;top:'+(y-size/2)+'px;width:'+size+'px;height:'+size+'px;';
+  s.style.setProperty('--r',rand(-40,40).toFixed(0)+'deg');
+  s.style.setProperty('--o',rand(.55,.95).toFixed(2));
+  s.innerHTML='<svg viewBox="-52 -52 104 104"><path d="'+blobPath()+'" fill="'+color+'"/></svg>';
+  hero.appendChild(s);
+  setTimeout(function(){s.classList.add('on');},instant?0:delay);
+}
+function splatter(instant){
+  if(phase>2) return; phase=3;
+  skip.style.display='none';
+  var box=typoText.getBoundingClientRect();
+  var cx=box.left+box.width/2, cy=box.top+box.height/2;
+  var count=34;
+  for(var i=0;i<count;i++){
+    var gx=(Math.random()+Math.random()-1), gy=(Math.random()+Math.random()-1); // 中央寄りの散布
+    var x=cx+gx*box.width*.72, y=cy+gy*box.height*1.15;
+    var size=rand(9,86);
+    var color=Math.random()<.18?'#1f1b16':PALETTE[Math.floor(Math.random()*PALETTE.length)];
+    var delay=i*rand(42,80);
+    oneSplat(x,y,size,color,delay,instant);
+    if(size>56){ oneSplat(x+rand(-70,70),y+rand(-55,55),rand(6,16),color,delay+90,instant); }
+    if(i%3===0){ // 文字の一部にもインクが乗る
+      (function(d){setTimeout(function(){
+        var c=chars[Math.floor(Math.random()*chars.length)];
+        c.style.color=PALETTE[Math.floor(Math.random()*PALETTE.length)];
+        c.classList.add('inked');
+      },instant?0:d);})(delay);
+    }
+  }
+  setTimeout(function(){ phase=4; replay.classList.add('on'); hint.classList.add('on'); },
+    instant?200:count*62+700);
+}
+
+/* ============ Canvas 2D フォールバック(CDN/WebGL 不可時) ============ */
+function initFallback(){
+  heroFellBack=true;
+  hero.classList.add('is-fallback');
+  var cv=document.getElementById('fallback'),ctx=cv.getContext('2d');
+  function fit(){cv.width=hero.clientWidth*devicePixelRatio;cv.height=hero.clientHeight*devicePixelRatio;}
+  fit(); addEventListener('resize',fit);
+  var t0=performance.now(),DUR=5000;
+  var fv=[],fc=0,blobs=null;
+  for(var i=0;i<8;i++) fv.push({p:[[0,0]],a:i*(Math.PI*2/8)+rand(-.3,.3),col:hueColor(fc++)});
+  function loop(now){
+    var t=Math.min((now-t0)/DUR,1);
+    var s=26*Math.pow(1/22,t);                 // ズームアウトを縮小で擬似再現
+    var W=cv.width,H=cv.height,cx=W/2,cy=H/2;
+    ctx.fillStyle='#f2f2f2';ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle='#e0e0e0';ctx.lineWidth=1;  // 街のグリッド
+    var g=34*s;
+    if(g>14){for(var x=cx%g;x<W;x+=g){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+      for(var y=cy%g;y<H;y+=g){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}}
+    if(phase===0 && !REDUCED){
+      fv.forEach(function(v){
+        if(v.p.length>420||fv.length>=46&&Math.random()<.5) return;
+        v.a+=rand(-.5,.5);
+        var p=v.p[v.p.length-1],st=9/s*devicePixelRatio*2;
+        var np=[p[0]+Math.cos(v.a)*st,p[1]+Math.sin(v.a)*st];
+        v.p.push(np);
+        if(Math.random()<.02&&fv.length<46)
+          fv.push({p:[np.slice()],a:v.a+rand(1,1.8)*(Math.random()<.5?1:-1),col:hueColor(fc++)});
+      });
+    }
+    if(blobs){ blobs.forEach(function(b){
+      b.r=Math.min(b.r+b.v,b.max);
+      var gr=ctx.createRadialGradient(b.x,b.y,0,b.x,b.y,b.r);
+      gr.addColorStop(0,b.col);gr.addColorStop(1,'rgba(255,255,255,0)');
+      ctx.globalAlpha=.5;ctx.fillStyle=gr;
+      ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,7);ctx.fill();ctx.globalAlpha=1;});}
+    fv.forEach(function(v){
+      ctx.strokeStyle=v.col;ctx.lineWidth=3*devicePixelRatio;ctx.lineJoin='round';ctx.lineCap='round';
+      ctx.beginPath();
+      v.p.forEach(function(p,i){var X=cx+p[0]*s/26,Y=cy+p[1]*s/26; i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);});
+      ctx.stroke();});
+    if((t>=1||REDUCED)&&phase===0){
+      phase=1; blobs=[];
+      for(var b=0;b<26;b++) blobs.push({x:Math.random()*W,y:Math.random()*H,
+        r:REDUCED?rand(120,300):0,max:rand(120,300)*devicePixelRatio/2+120,v:rand(3,7),col:pastel(b)});
+      setTimeout(function(){startWriting(REDUCED);},REDUCED?50:800);
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ============ 操作 ============ */
+skip.addEventListener('click',function(){
+  if(phase===0){ if(map) map.jumpTo(JAPAN); enterPrefPhase(true); }
+  else if(phase===1){ startWriting(true); }
+  else if(phase===2){ chars.forEach(function(c){c.classList.add('write');}); splatter(true); }
+});
+replay.addEventListener('click',function(){ location.reload(); });
+
+/* ============ プレイ画面デモ ============ */
+var demoStarted=false;
+var demoIO=new IntersectionObserver(function(es){
+  es.forEach(function(e){
+    if(e.isIntersecting && !demoStarted){ demoStarted=true; demoIO.disconnect(); initDemo(); }
+  });
+},{threshold:.15});
+demoIO.observe(document.getElementById('demo'));
+setTimeout(function(){ if(!demoStarted){ demoStarted=true; initDemo(); } },6000); // IO保険
+
+function initDemo(){
+  var useMap = !!window.maplibregl && !window.__mlFailed && !heroFellBack;
+  var screen=document.getElementById('demoScreen');
+  var fab=document.getElementById('demoFab');
+  var resetBtn=document.getElementById('demoReset');
+  var slider=document.getElementById('progRange');
+  var pctEl=document.getElementById('progPct');
+  var chipEls=[].slice.call(document.querySelectorAll('#demoScreen .chip'));
+  var START=[139.7525,35.6720];          // 東京・日本橋あたりの街
+  var dTheme='classic', walking=false, walkTimer=null;
+  var RJ={'line-cap':'round','line-join':'round'};
+
+  /* おさんぽルートを事前生成。進捗% = ルートをどこまで彩ったか(日本全土=100%のデモ換算) */
+  var N=4200, route=[], idx=0;
+  (function genRoute(){
+    var lng=START[0],lat=START[1],m=0,a=Math.random()*Math.PI*2;
+    route.push({lng:lng,lat:lat,m:0});
+    for(var i=1;i<N;i++){
+      a+=rand(-.6,.6);
+      var dx=(lng-START[0])*90000,dy=(lat-START[1])*111000;
+      if(Math.sqrt(dx*dx+dy*dy)>1400) a=Math.atan2(-dy,-dx)+rand(-.5,.5); // 離れすぎたら帰り道
+      var stepM=rand(6,11);
+      lat+=Math.sin(a)*stepM/111000;
+      lng+=Math.cos(a)*stepM/(111320*Math.cos(lat*Math.PI/180));
+      m+=stepM;
+      route.push({lng:lng,lat:lat,m:m});
+    }
+  })();
+  function visible(){ return route.slice(0,Math.max(idx,1)); }
+
+  function demoColor(m){ var h=(m/600*360)%360;   // デモは600mで色相一周(体感速度優先)
+    return dTheme==='classic'?'hsl('+h.toFixed(0)+',75%,55%)':'hsl('+h.toFixed(0)+',65%,72%)'; }
+
+  function trailFC(){
+    var vp=visible(),fs=[],chunk=[],startM=0;
+    for(var i=0;i<vp.length;i++){
+      chunk.push([vp[i].lng,vp[i].lat]);
+      if(chunk.length>=13||i===vp.length-1){
+        if(chunk.length>1) fs.push({type:'Feature',properties:{c:demoColor(startM)},
+          geometry:{type:'LineString',coordinates:chunk.slice()}});
+        chunk=[chunk[chunk.length-1]]; startM=vp[i].m;
+      }
+    }
+    return {type:'FeatureCollection',features:fs};
+  }
+  function mePoint(){
+    var vp=visible(),p=vp[vp.length-1];
+    return {type:'Feature',properties:{},geometry:{type:'Point',coordinates:[p.lng,p.lat]}};
+  }
+
+  /* --- 地図モード --- */
+  var dmap=null;
+  function addTrailLayers(){
+    if(!dmap.getSource('trail')) dmap.addSource('trail',{type:'geojson',data:trailFC()});
+    if(!dmap.getSource('me')) dmap.addSource('me',{type:'geojson',data:mePoint()});
+    if(dTheme==='pastel'){
+      dmap.addLayer({id:'t-wash',type:'line',source:'trail',layout:RJ,
+        paint:{'line-color':['get','c'],'line-width':13,'line-opacity':.3}});
+      dmap.addLayer({id:'t-core',type:'line',source:'trail',layout:RJ,
+        paint:{'line-color':['get','c'],'line-width':4.5,'line-opacity':.78}});
+    } else {
+      dmap.addLayer({id:'t-core',type:'line',source:'trail',layout:RJ,
+        paint:{'line-color':['get','c'],'line-width':5}});
+    }
+    dmap.addLayer({id:'me-halo',type:'circle',source:'me',
+      paint:{'circle-radius':11,'circle-color':'#4f9df7','circle-opacity':.25}});
+    dmap.addLayer({id:'me-dot',type:'circle',source:'me',
+      paint:{'circle-radius':5.5,'circle-color':'#4f9df7',
+        'circle-stroke-color':'#ffffff','circle-stroke-width':2}});
+  }
+  function refreshTrail(){
+    if(!dmap) return;
+    var s=dmap.getSource('trail'); if(s) s.setData(trailFC());
+    var m=dmap.getSource('me'); if(m) m.setData(mePoint());
+  }
+  if(useMap){
+    try{
+      dmap=new maplibregl.Map({container:'demoMap',style:grayStyle(),
+        center:START,zoom:15.6,attributionControl:false,interactive:false});
+      dmap.on('load',function(){
+        addTrailLayers();
+        var vp=visible(),e=vp[vp.length-1];
+        dmap.jumpTo({center:[e.lng,e.lat]});
+      });
+    }catch(e){ dmap=null; }
+  }
+  if(!dmap){ screen.classList.add('canvas-mode'); initDemoCanvas(); }
+
+  /* --- 進捗(日本全土=100%) --- */
+  function updateHud(){
+    var p=idx/N*100;
+    pctEl.textContent=p.toFixed(1)+'%';
+    if(Math.abs(parseFloat(slider.value)-p)>.05) slider.value=p.toFixed(1);
+  }
+  function setProgress(p){
+    idx=Math.max(0,Math.min(N,Math.round(N*p/100)));
+    updateHud(); refreshTrail();
+    if(dmap){
+      var vp=visible(),e=vp[vp.length-1];
+      dmap.jumpTo({center:[e.lng,e.lat]});
+    }
+  }
+  var scrubRaf=0;
+  slider.addEventListener('input',function(){
+    if(scrubRaf) return;
+    scrubRaf=requestAnimationFrame(function(){
+      scrubRaf=0; setProgress(parseFloat(slider.value));
+    });
+  });
+
+  /* --- おさんぽシミュレーション(進捗を進める) --- */
+  function step(){
+    if(idx>=N){ stopWalk(); return; }
+    idx=Math.min(N,idx+2);
+    updateHud(); refreshTrail();
+    if(dmap){
+      var vp=visible(),e=vp[vp.length-1],c=dmap.getCenter();
+      dmap.jumpTo({center:[c.lng+(e.lng-c.lng)*.2,c.lat+(e.lat-c.lat)*.2]});
+    }
+  }
+  function stopWalk(){
+    walking=false; clearInterval(walkTimer);
+    fab.textContent='記録を開始'; fab.classList.remove('rec');
+  }
+  fab.addEventListener('click',function(){
+    if(walking){ stopWalk(); return; }
+    walking=true; fab.textContent='記録を停止'; fab.classList.add('rec');
+    walkTimer=setInterval(step,240);
+  });
+  resetBtn.addEventListener('click',function(){ stopWalk(); setProgress(0); });
+
+  setProgress(rand(5,35));   // 初期はランダムな進捗率から始まる
+  chipEls.forEach(function(b){
+    b.addEventListener('click',function(){
+      if(b.dataset.theme===dTheme) return;
+      dTheme=b.dataset.theme;
+      chipEls.forEach(function(x){x.classList.toggle('on',x===b);});
+      if(dmap){
+        dmap.setStyle(dTheme==='pastel'?pastelStyle():grayStyle());
+        dmap.once('styledata',function(){
+          setTimeout(function(){ try{ addTrailLayers(); refreshTrail(); }catch(e){} },90);
+        });
+      }
+    });
+  });
+
+  /* --- Canvas フォールバック(格子の街) --- */
+  function initDemoCanvas(){
+    var cv=document.getElementById('demoCanvas'),ctx=cv.getContext('2d');
+    function fit(){cv.width=cv.clientWidth*devicePixelRatio;cv.height=cv.clientHeight*devicePixelRatio;}
+    fit(); addEventListener('resize',fit);
+    var S=0.9*devicePixelRatio;      // 1m あたりの px
+    function px(p){return {x:(p.lng-START[0])*90000*S,y:-(p.lat-START[1])*111000*S};}
+    (function draw(){
+      var W=cv.width,H=cv.height;
+      var col=dTheme==='classic'?{bg:'#f2f2f2',grid:'#e0e0e0'}:{bg:'#fdf8f0',grid:'#f3e0ec'};
+      ctx.fillStyle=col.bg; ctx.fillRect(0,0,W,H);
+      var vp=visible();
+      var cur=px(vp[vp.length-1]);
+      var ox=W/2-cur.x, oy=H/2-cur.y;
+      ctx.strokeStyle=col.grid; ctx.lineWidth=1;
+      var g=44*devicePixelRatio;
+      for(var x=((ox%g)+g)%g;x<W;x+=g){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+      for(var y=((oy%g)+g)%g;y<H;y+=g){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+      ctx.lineJoin='round'; ctx.lineCap='round';
+      function strokeSeg(a,b,w,al){
+        ctx.globalAlpha=al; ctx.lineWidth=w;
+        ctx.beginPath(); ctx.moveTo(a.x+ox,a.y+oy); ctx.lineTo(b.x+ox,b.y+oy); ctx.stroke();
+      }
+      var strd=Math.max(1,Math.ceil(vp.length/1500));
+      for(var i=strd;i<vp.length;i+=strd){
+        var a=px(vp[i-strd]),b=px(vp[i]);
+        ctx.strokeStyle=demoColor(vp[i].m);
+        if(dTheme==='pastel'){ strokeSeg(a,b,13*devicePixelRatio,.3); strokeSeg(a,b,4.5*devicePixelRatio,.78); }
+        else strokeSeg(a,b,5*devicePixelRatio,1);
+      }
+      ctx.globalAlpha=1;
+      ctx.fillStyle='rgba(79,157,247,.25)';
+      ctx.beginPath();ctx.arc(W/2,H/2,11*devicePixelRatio,0,7);ctx.fill();
+      ctx.fillStyle='#4f9df7';ctx.strokeStyle='#fff';ctx.lineWidth=2*devicePixelRatio;
+      ctx.beginPath();ctx.arc(W/2,H/2,5.5*devicePixelRatio,0,7);ctx.fill();ctx.stroke();
+      requestAnimationFrame(draw);
+    })();
+  }
+}
+
+/* ============ 下層セクションの表示 ============ */
+var io=new IntersectionObserver(function(es){
+  es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target);} });
+},{threshold:.05,rootMargin:'0px 0px -10% 0px'});
+document.querySelectorAll('.reveal').forEach(function(el){io.observe(el);});
+setTimeout(function(){document.querySelectorAll('.reveal:not(.in)')
+  .forEach(function(el){el.classList.add('in');});},1500);
+})();
+</script>
+</body>
+</html>
