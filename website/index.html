@@ -150,9 +150,55 @@ footer{border-top:1px solid var(--line);padding:44px 28px 60px;text-align:center
   font-size:12px;color:var(--muted);line-height:2.1}
 .reveal{opacity:0;transform:translateY(26px);transition:opacity .8s ease,transform .8s cubic-bezier(.2,.7,.2,1)}
 .reveal.in{opacity:1;transform:none}
+
+/* ---------- CONCEPT セクションのアニメーション ---------- */
+/* 虹の軌跡がセクションを横断して描かれる */
+.trail-doodle{display:block;width:100%;max-width:760px;height:auto;margin:36px 0 4px;overflow:visible}
+.td-path{stroke-dasharray:1400;stroke-dashoffset:1400;
+  transition:stroke-dashoffset 2.2s cubic-bezier(.3,.6,.2,1) .25s}
+.trail-doodle.in .td-path{stroke-dashoffset:0}
+.trail-doodle.in{animation:hueSpin 9s linear infinite}
+.td-dot{opacity:0;transition:opacity .5s ease 2.1s;
+  transform-box:fill-box;transform-origin:center}
+.trail-doodle.in .td-dot{opacity:1;animation:dotPulse 1.8s ease-in-out infinite}
+@keyframes hueSpin{to{filter:hue-rotate(360deg)}}
+@keyframes dotPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.45)}}
+
+/* カード: 虹のバーが伸びる + ホバーで浮き上がり */
+.features .card{position:relative;overflow:hidden;
+  transition:opacity .8s ease,transform .4s cubic-bezier(.2,.7,.2,1),
+    box-shadow .4s ease,border-color .4s ease}
+.features .card::before{content:'';position:absolute;left:0;top:0;right:0;height:4px;
+  background:linear-gradient(90deg,var(--iro-momo),var(--iro-daidai),var(--iro-yamabuki),var(--iro-wakaba),var(--iro-sora),var(--iro-fuji));
+  transform:scaleX(0);transform-origin:left;
+  transition:transform 1.1s cubic-bezier(.2,.7,.2,1) .4s}
+.features .card.in::before{transform:scaleX(1)}
+.features .card:nth-child(2).in::before{transition-delay:.65s}
+.features .card:nth-child(3).in::before{transition-delay:.9s}
+.features .card:hover{transform:translateY(-6px);border-color:transparent;
+  box-shadow:0 20px 44px -20px rgba(31,27,22,.28)}
+.card .ico{transition:stroke .4s ease}
+.features .card:nth-child(1):hover .ico{stroke:var(--iro-wakaba)}
+.features .card:nth-child(2):hover .ico{stroke:var(--iro-sora)}
+.features .card:nth-child(3):hover .ico{stroke:var(--iro-momo)}
+
+/* アイコンの生き物感: 足あとが歩く / 波が揺れる / 筆が塗る */
+.fp-a{animation:stepA 1.6s ease-in-out infinite}
+.fp-b{animation:stepA 1.6s ease-in-out infinite .8s}
+@keyframes stepA{0%,100%{opacity:.25}50%{opacity:1}}
+.ico .wv{animation:wave 3.2s ease-in-out infinite alternate}
+.ico .wv:nth-of-type(2){animation-duration:4s;animation-delay:.3s}
+.ico .wv:nth-of-type(3){animation-duration:4.6s;animation-delay:.6s}
+@keyframes wave{from{transform:translateX(-2.5px)}to{transform:translateX(2.5px)}}
+.br-anim{transform-origin:72% 28%;animation:brush 2.6s ease-in-out infinite alternate}
+@keyframes brush{from{transform:rotate(-4deg)}to{transform:rotate(5deg)}}
+
 @media (prefers-reduced-motion:reduce){
   .reveal{transition:none;opacity:1;transform:none}
   .hint.on{animation:none}
+  .fp-a,.fp-b,.ico .wv,.br-anim,.trail-doodle.in,.trail-doodle.in .td-dot{animation:none}
+  .td-path{transition:none;stroke-dashoffset:0}
+  .td-dot{transition:none;opacity:1}
 }
 </style>
 </head>
@@ -180,27 +226,40 @@ footer{border-top:1px solid var(--line);padding:44px 28px 60px;text-align:center
   <h2 class="reveal">世界は、白黒のマップから<br>始まります。</h2>
   <p class="lead reveal">あなたが歩いた道だけが、少しずつ彩られていく。「彩り歩き」は、毎日の散歩を「世界を塗る」体験に変える Android アプリです。位置情報はあなたの端末の中にだけ保存され、どこにも送信されません。</p>
 
+  <svg class="trail-doodle reveal" viewBox="0 0 900 90" fill="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="tg" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#ff6f91"/><stop offset=".2" stop-color="#ffb347"/>
+        <stop offset=".4" stop-color="#f2c94c"/><stop offset=".6" stop-color="#3cc6a6"/>
+        <stop offset=".8" stop-color="#4f9df7"/><stop offset="1" stop-color="#a06ce4"/>
+      </linearGradient>
+    </defs>
+    <path class="td-path" d="M8 70 C 120 10, 200 88, 320 48 S 520 8, 640 52 S 830 78, 892 30"
+      stroke="url(#tg)" stroke-width="7" stroke-linecap="round"/>
+    <circle class="td-dot" cx="892" cy="30" r="7" fill="#4f9df7" stroke="#fff" stroke-width="2.5"/>
+  </svg>
+
   <div class="features">
     <div class="card reveal">
       <svg class="ico" viewBox="0 0 46 46" fill="none" stroke="var(--sumi)" stroke-width="2" stroke-linecap="round">
         <path d="M14 38c-3-6 0-10 3-13m6-6c3-3 8-5 12-3" />
-        <ellipse cx="16" cy="12" rx="5" ry="7" transform="rotate(-14 16 12)"/>
-        <ellipse cx="31" cy="33" rx="5" ry="7" transform="rotate(-14 31 33)"/>
+        <ellipse class="fp-a" cx="16" cy="12" rx="5" ry="7" transform="rotate(-14 16 12)"/>
+        <ellipse class="fp-b" cx="31" cy="33" rx="5" ry="7" transform="rotate(-14 31 33)"/>
       </svg>
       <h3>白黒から始まる世界</h3>
       <p>起動すると、そこはモノクロの街。まだ何も塗られていない地図が、あなたの一歩を待っています。</p>
     </div>
     <div class="card reveal">
       <svg class="ico" viewBox="0 0 46 46" fill="none" stroke="var(--sumi)" stroke-width="2" stroke-linecap="round">
-        <path d="M6 36c8 2 10-8 17-8s8 8 17 4" />
-        <path d="M6 26c8 2 10-8 17-8s8 8 17 4" opacity=".45"/>
-        <path d="M6 16c8 2 10-8 17-8s8 8 17 4" opacity=".2"/>
+        <path class="wv" d="M6 36c8 2 10-8 17-8s8 8 17 4" />
+        <path class="wv" d="M6 26c8 2 10-8 17-8s8 8 17 4" opacity=".45"/>
+        <path class="wv" d="M6 16c8 2 10-8 17-8s8 8 17 4" opacity=".2"/>
       </svg>
       <h3>歩くほど進む色相</h3>
       <p>2km 歩くと虹がひとまわり。歩いた累積距離で軌跡の色が移ろい、街があなただけの虹に染まります。</p>
     </div>
     <div class="card reveal">
-      <svg class="ico" viewBox="0 0 46 46" fill="none" stroke="var(--sumi)" stroke-width="2" stroke-linecap="round">
+      <svg class="ico br-anim" viewBox="0 0 46 46" fill="none" stroke="var(--sumi)" stroke-width="2" stroke-linecap="round">
         <path d="M33 6 22 17c-2 2-3 5-3 8l-1 5 5-1c3 0 6-1 8-3L42 15z"/>
         <path d="M18 30c-5 1-7 4-8 9 5-1 8-3 9-8"/>
       </svg>
@@ -353,9 +412,11 @@ function initMap(){
   try{
     map=new maplibregl.Map({container:'map',style:grayStyle(),
       center:REDUCED?JAPAN.center:TOKYO,zoom:REDUCED?JAPAN.zoom:13.4,
+      minZoom:4.7,   // ズームアウトは日本全土くらいまで
       attributionControl:false,interactive:true});
   }catch(e){ initFallback(); return; }
   map.dragRotate.disable(); map.touchZoomRotate.disableRotation(); map.keyboard.disable();
+  map.scrollZoom.disable(); map.dragPan.disable();  // ホイール/ドラッグはページスクロールに譲る
 
   var loaded=false;
   var watchdog=setTimeout(function(){ if(!loaded){ try{map.remove();}catch(e){} initFallback(); } },9000);
