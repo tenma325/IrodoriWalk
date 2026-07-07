@@ -78,6 +78,31 @@ body{background:var(--washi);color:var(--sumi);font-family:'Zen Kaku Gothic New'
 .splat.on{opacity:var(--o,.9);transform:scale(1) rotate(var(--r,0deg))}
 .splat svg{display:block;width:100%;height:100%;overflow:visible}
 
+/* 誠意制作中バナー(工事テープ風) */
+.wip{position:absolute;left:50%;transform:translateX(-50%);bottom:120px;z-index:8;
+  display:flex;flex-direction:column;align-items:center;gap:7px;
+  opacity:0;transition:opacity .9s ease .25s;pointer-events:none}
+.wip.on{opacity:1}
+.wip i{display:block;width:min(330px,74vw);height:9px;border-radius:2px;
+  border:1px solid #e63946;
+  background:repeating-linear-gradient(45deg,#e63946 0 10px,#fdf8f0 10px 20px)}
+.wip b{font-family:'Dela Gothic One';font-weight:400;
+  font-size:clamp(1.05rem,3.2vw,1.55rem);color:#e63946;letter-spacing:.12em;
+  text-shadow:0 1px 12px rgba(253,248,240,.95)}
+
+/* ストアボタン */
+.store-btns{display:flex;flex-wrap:wrap;gap:14px;margin-top:32px}
+.store-btn{display:inline-flex;align-items:center;gap:11px;
+  background:var(--sumi);color:var(--washi);border-radius:14px;
+  padding:10px 20px 10px 15px;text-decoration:none;
+  transition:transform .3s cubic-bezier(.2,.7,.2,1),box-shadow .3s ease}
+.store-btn:hover{transform:translateY(-3px);
+  box-shadow:0 16px 32px -16px rgba(31,27,22,.55)}
+.store-btn svg{width:27px;height:27px;fill:var(--washi);flex-shrink:0}
+.store-btn small{display:block;font-size:9px;letter-spacing:.14em;opacity:.75}
+.store-btn b{display:block;font-size:15.5px;line-height:1.2;letter-spacing:.02em}
+.store-cap{margin-top:12px;font-size:12px;color:var(--muted)}
+
 .replay{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);z-index:8;
   border:none;background:var(--sumi);color:var(--washi);font-family:inherit;font-weight:700;
   font-size:13px;letter-spacing:.22em;padding:12px 28px;border-radius:99px;cursor:pointer;
@@ -217,6 +242,12 @@ footer{border-top:1px solid var(--line);padding:44px 28px 60px;text-align:center
     <h1 id="typoText" aria-label="あなたの歩みで世界に彩りを"></h1>
   </div>
 
+  <div class="wip" id="wip" aria-hidden="true">
+    <i></i>
+    <b>誠意制作中!</b>
+    <i></i>
+  </div>
+
   <button class="replay" id="replay">もう一度みる</button>
   <a class="hint" id="hint" href="#about">▼ アプリについて</a>
 </div>
@@ -225,6 +256,18 @@ footer{border-top:1px solid var(--line);padding:44px 28px 60px;text-align:center
   <p class="kicker reveal">CONCEPT</p>
   <h2 class="reveal">世界は、白黒のマップから<br>始まります。</h2>
   <p class="lead reveal">あなたが歩いた道だけが、少しずつ彩られていく。「彩り歩き」は、毎日の散歩を「世界を塗る」体験に変える Android アプリです。位置情報はあなたの端末の中にだけ保存され、どこにも送信されません。</p>
+
+  <div class="store-btns reveal">
+    <a class="store-btn" href="#" aria-label="Google Play で入手(準備中)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3,20.5V3.5C3,2.91 3.34,2.39 3.84,2.15L13.69,12L3.84,21.85C3.34,21.6 3,21.09 3,20.5M16.81,15.12L6.05,21.34L14.54,12.85L16.81,15.12M20.16,10.81C20.5,11.08 20.75,11.5 20.75,12C20.75,12.5 20.5,12.92 20.16,13.19L17.89,14.5L15.39,12L17.89,9.5L20.16,10.81M6.05,2.66L16.81,8.88L14.54,11.15L6.05,2.66Z"/></svg>
+      <span><small>GET IT ON</small><b>Google Play</b></span>
+    </a>
+    <a class="store-btn" href="#" aria-label="App Store でダウンロード(準備中)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8.98-.2 1.92-.87 3.09-.78 1.4.11 2.45.67 3.15 1.7-2.9 1.74-2.43 5.56.42 6.7-.53 1.54-1.22 3.07-2.74 4.55zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z"/></svg>
+      <span><small>Download on the</small><b>App Store</b></span>
+    </a>
+  </div>
+  <p class="store-cap reveal">アプリは誠意制作中。ボタンは公開と同時に有効になります。</p>
 
   <svg class="trail-doodle reveal" viewBox="0 0 900 90" fill="none" aria-hidden="true">
     <defs>
@@ -572,8 +615,10 @@ function splatter(instant){
       },instant?0:d);})(delay);
     }
   }
-  setTimeout(function(){ phase=4; replay.classList.add('on'); hint.classList.add('on'); },
-    instant?200:count*62+700);
+  setTimeout(function(){
+    phase=4; replay.classList.add('on'); hint.classList.add('on');
+    document.getElementById('wip').classList.add('on');
+  }, instant?200:count*62+700);
 }
 
 /* ============ Canvas 2D フォールバック(CDN/WebGL 不可時) ============ */
